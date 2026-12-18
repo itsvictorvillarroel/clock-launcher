@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Zulia Clock Launcher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #070b18; color: #fff;
+      font-family: 'Montserrat', 'Avenir Next', 'Century Gothic', 'Roboto', sans-serif;
+    }
+    button, input { font-family: inherit; }
+    #zulia-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* Barra superior limpia (sin texto innecesario) */
+    .topbar {
+      position: fixed; top: 8px; left: 12px; right: 12px; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: rgba(255,255,255,0.9);
+    }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.18);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .chip-btn { cursor: pointer; color: #fff; font-size: 11px; font-weight: 600; }
+    .dot-live { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; }
+    .mode-switcher { display: flex; gap: 4px; }
+    .mode-pill {
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; color: #fff;
+      background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.18); cursor: pointer;
+    }
+    .mode-pill.active { background: rgba(168,85,247,0.48); border-color: rgba(216,180,254,0.75); }
+
+    /* Escenario centrado con protección AMOLED Burn-In */
+    .stage {
+      position: fixed; inset: 0; z-index: 5;
+      display: flex; align-items: center; justify-content: center;
+      padding: 36px 10px 36px;
+      transition: transform 2s ease-in-out;
+    }
+
+    /* Tarjeta Glassmorphism amplia para pantallas pequeñas (4.5") */
+    .glass-card {
+      width: 100%; max-width: 460px; height: 100%; max-height: 360px;
+      border-radius: 26px; padding: 14px 16px 10px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      background: linear-gradient(155deg, rgba(255,255,255,0.17) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.11) 100%);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      border: 1px solid rgba(255,255,255,0.28);
+      box-shadow: 0 16px 40px rgba(0,0,0,0.46), inset 0 1px 1px rgba(255,255,255,0.48);
+    }
+
+    .card-body { flex: 1; display: flex; flex-direction: column; justify-content: center; margin-bottom: 8px; overflow: hidden; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .panel-flex.active { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+
+    /* 1. RELOJ PRINCIPAL EXTRA GRANDE */
+    .hero-date { font-size: 13px; font-weight: 600; letter-spacing: 1.3px; text-transform: uppercase; opacity: 0.88; margin-bottom: 6px; }
+    .hero-time-row { display: flex; align-items: baseline; justify-content: center; gap: 8px; line-height: 1; }
+    .hero-time {
+      font-size: clamp(78px, 19vw, 100px); font-weight: 700; letter-spacing: -2.5px; line-height: 0.9;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 6px 24px rgba(0,0,0,0.5);
+    }
+    .hero-side { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+    .hero-sec { font-size: 18px; font-weight: 600; opacity: 0.82; font-variant-numeric: tabular-nums; }
+    .hero-ampm { font-size: 14px; font-weight: 700; letter-spacing: 0.8px; opacity: 0.92; }
+    .hero-pills { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
+    .mini-pill {
+      padding: 6px 14px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 7px;
+      background: rgba(255,255,255,0.13); border: 1px solid rgba(255,255,255,0.24);
+      color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .mini-temp { font-size: 15px; font-weight: 700; }
+    .next-holiday-btn {
+      margin-top: 9px; background: transparent; border: none; color: rgba(254,240,138,0.95);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+
+    /* 2. CLIMA DETALLADO CIUDAD OJEDA */
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    .loc { font-size: 13px; font-weight: 700; }
+    .subdate { font-size: 11px; opacity: 0.78; margin-top: 2px; }
+    .temp-row { display: flex; align-items: flex-end; justify-content: space-between; }
+    .temp-big { font-size: 56px; font-weight: 400; line-height: 0.95; letter-spacing: -2px; }
+    .w-desc { font-size: 13px; font-weight: 600; margin-top: 6px; }
+    .w-meta { font-size: 11.5px; opacity: 0.82; margin-top: 2px; }
+    .w-badge { padding: 8px 12px; border-radius: 16px; text-align: center; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); }
+    .w-emoji { font-size: 26px; line-height: 1; }
+    .w-wind { font-size: 11.5px; font-weight: 600; margin-top: 3px; }
+    .hourly { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.18); display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; gap: 4px; }
+    .h-col { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+    .h-lbl { opacity: 0.74; font-size: 11px; }
+    .h-val { font-weight: 700; }
+
+    /* 3. CALENDARIO GRANDE Y LEGIBLE */
+    .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .cal-title { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
+    .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11.5px; font-weight: 700; opacity: 0.75; margin-bottom: 4px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+    .cal-cell {
+      height: 29px; display: flex; align-items: center; justify-content: center;
+      border-radius: 8px; font-size: 13.5px; font-weight: 600; position: relative; cursor: pointer;
+    }
+    .cal-today { background: rgba(255,255,255,0.34); font-weight: 700; }
+    .cal-holiday { color: #fde047; font-weight: 700; }
+    .cal-holiday::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #fde047; position: absolute; bottom: 2px; }
+    .cal-footer {
+      margin-top: 7px; padding: 6px 10px; border-radius: 10px; text-align: center;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
+      font-size: 11.5px; font-weight: 600; color: #fef08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* Listas Sismos & Noticias */
+    .section-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; margin-bottom: 7px; }
+    .scroll-list { display: flex; flex-direction: column; gap: 6px; max-height: 215px; overflow-y: auto; }
+    .list-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 12px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18); }
+    .mag-badge { padding: 3px 7px; border-radius: 8px; font-size: 11.5px; font-weight: 700; flex-shrink: 0; }
+    .mag-low { background: rgba(74,222,128,0.25); color: #bbf7d0; }
+    .mag-mid { background: rgba(251,191,36,0.28); color: #fde68a; }
+    .mag-high { background: rgba(248,113,113,0.32); color: #fecaca; }
+    .row-main { min-width: 0; flex: 1; }
+    .row-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-sub { font-size: 10.5px; opacity: 0.78; margin-top: 1px; }
+
+    /* Media */
+    .guarimba-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px 14px; border-radius: 16px; color: #fff; text-align: left; cursor: pointer;
+      background: linear-gradient(135deg, rgba(239,68,68,0.32), rgba(255,255,255,0.1));
+      border: 1px solid rgba(252,165,165,0.48); margin-bottom: 9px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; max-height: 205px; overflow-y: auto; }
+    .glass-btn { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 10px 11px; color: #fff; text-align: left; cursor: pointer; }
+    .opentune-btn { background: linear-gradient(135deg, rgba(56,189,248,0.26), rgba(255,255,255,0.1)); border-color: rgba(125,211,252,0.42); }
+    .btn-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn-sub { font-size: 10.5px; opacity: 0.78; margin-top: 2px; }
+    .app-tile { text-align: center; padding: 8px 4px; }
+    .app-tile .icon { font-size: 18px; }
+    .app-tile .lbl { font-size: 10.5px; font-weight: 600; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Mochi (limpio: solo Mochi + Hablar + Consultas web) */
+    .mochi-row { display: flex; align-items: center; gap: 11px; width: 100%; margin-bottom: 8px; }
+    .mochi-visor {
+      flex-shrink: 0; border-radius: 18px; padding: 6px 9px; cursor: pointer;
+      background: radial-gradient(circle at 50% 35%, rgba(30,41,75,0.88), rgba(7,10,22,0.95));
+      border: 1.5px solid rgba(165,180,252,0.45);
+    }
+    .mochi-eye { fill: #7dd3fc; transition: all 0.18s ease; }
+    .mochi-blush { fill: rgba(244,114,182,0.55); transition: opacity 0.2s ease; }
+    .mochi-mouth { stroke: #c4b5fd; stroke-width: 2.5; stroke-linecap: round; fill: none; transition: all 0.18s ease; }
+    .mochi-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .mochi-chip { padding: 5px 11px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; cursor: pointer; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); }
+    .mochi-chip-mic { background: rgba(168,85,247,0.38); border-color: rgba(216,180,254,0.65); }
+    .mochi-answer {
+      width: 100%; max-height: 128px; overflow-y: auto; text-align: left;
+      padding: 8px 11px; border-radius: 14px; font-size: 12px; line-height: 1.44;
+      background: rgba(8,12,26,0.42); border: 1px solid rgba(255,255,255,0.18); white-space: pre-wrap;
+    }
+    .ask-row, .key-row { display: flex; gap: 6px; width: 100%; margin-top: 6px; }
+    .key-input { flex: 1; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.34); color: #fff; font-size: 11.5px; outline: none; }
+    .mini-btn { padding: 5px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.28); background: rgba(255,255,255,0.16); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
+
+    /* Bottom Glass Nav */
+    .bottom-nav { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; padding: 4px; border-radius: 16px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); }
+    .nav-btn { border: none; background: transparent; color: rgba(255,255,255,0.82); font-size: 11px; font-weight: 600; padding: 7px 2px; border-radius: 11px; cursor: pointer; }
+    .nav-btn.active { background: rgba(255,255,255,0.28); color: #fff; font-weight: 700; }
+
+    /* Subtle News Ticker Bar */
+    .news-ticker {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 12;
+      height: 30px; padding: 0 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: rgba(7, 11, 24, 0.56); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid rgba(255,255,255,0.16); font-size: 11.5px; cursor: pointer;
+    }
+    .ticker-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+    .ticker-tag { flex-shrink: 0; padding: 2px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; background: rgba(250,204,21,0.22); color: #fef08a; }
+    .ticker-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.94; }
+  </style>
+</head>
+<body>
+  <canvas id="zulia-canvas"></canvas>
+
+  <!-- Barra superior minimalista (sin "A3") -->
+  <div class="topbar">
+    <div class="chip"><span class="dot-live"></span><span id="top-status">Ciudad Ojeda · Lagunillas</span></div>
+    <div class="mode-switcher">
+      <button class="mode-pill active" data-mode="auto">Auto</button>
+      <button class="mode-pill" data-mode="catatumbo">⚡</button>
+      <button class="mode-pill" data-mode="sunset">🌅</button>
+      <button class="mode-pill" data-mode="sunny">☀️</button>
+      <button class="mode-pill" data-mode="night">🌙</button>
+    </div>
+    <button class="chip chip-btn" onclick="openDrawer('apps')">⊞ Apps</button>
+  </div>
+
+  <!-- Tarjeta principal Glassmorphism -->
+  <div id="burnin-stage" class="stage">
+    <div class="glass-card">
+      <div class="card-body">
+
+        <!-- 1. RELOJ PRINCIPAL EXTRA GRANDE -->
+        <div id="panel-clock" class="panel panel-flex active">
+          <div id="hero-date" class="hero-date">Cargando fecha…</div>
+          <div class="hero-time-row">
+            <span id="hero-clock" class="hero-time">--:--</span>
+            <div class="hero-side">
+              <span id="hero-sec" class="hero-sec">00</span>
+              <span id="hero-ampm" class="hero-ampm">VE</span>
+            </div>
+          </div>
+          <div class="hero-pills">
+            <button class="mini-pill" onclick="switchTab('weather')">
+              <span id="mini-w-emoji" style="font-size:18px; line-height:1;">⛈️</span>
+              <span id="mini-w-temp" class="mini-temp">--°</span>
+              <span style="opacity:0.5;">|</span>
+              <span id="mini-w-desc">Ciudad Ojeda</span>
+            </button>
+            <button class="mini-pill" style="background:rgba(139,92,246,0.28); border-color:rgba(196,181,253,0.48);" onclick="switchTab('voice')">
+              <span>(•‿•) Mochi</span>
+            </button>
+          </div>
+          <button id="next-holiday-btn" class="next-holiday-btn" onclick="switchTab('calendar')">
+            🎉 Próximo festivo…
+          </button>
+        </div>
+
+        <!-- 2. CLIMA DETALLADO CIUDAD OJEDA -->
+        <div id="panel-weather" class="panel">
+          <div class="card-header">
+            <div>
+              <div class="loc">📍 Ciudad Ojeda, Lagunillas</div>
+              <div class="subdate">Costa Oriental del Lago · Zulia</div>
+            </div>
+            <span id="sub-clock-w" class="chip" style="padding:3px 8px; font-size:11px;">--:--</span>
+          </div>
+          <div class="temp-row">
+            <div>
+              <div id="temp-main" class="temp-big">--°</div>
+              <div id="weather-label" class="w-desc">Consultando clima…</div>
+              <div id="weather-meta" class="w-meta">ST --° · Humedad --%</div>
+            </div>
+            <div class="w-badge">
+              <div id="weather-emoji" class="w-emoji">⛈️</div>
+              <div id="weather-wind" class="w-wind">-- km/h</div>
+            </div>
+          </div>
+          <div id="hourly-strip" class="hourly">
+            <div class="h-col"><span class="h-lbl">Ahora</span><span>⚡</span><span class="h-val">--°</span></div>
+            <div class="h-col"><span class="h-lbl">+1h</span><span>⛈️</span><span class="h-val">--°</span></div>
+            <div class="h-col"><span class="h-lbl">+2h</span><span>☁️</span><span class="h-val">--°</span></div>
+            <div class="h-col"><span class="h-lbl">+3h</span><span>🌙</span><span class="h-val">--°</span></div>
+            <div class="h-col"><span class="h-lbl">+4h</span><span>🌙</span><span class="h-val">--°</span></div>
+          </div>
+        </div>
+
+        <!-- 3. CALENDARIO GRANDE Y LEGIBLE -->
+        <div id="panel-calendar" class="panel">
+          <div class="cal-head">
+            <button class="mini-btn" onclick="changeMonth(-1)">‹</button>
+            <div id="cal-month-title" class="cal-title">Mes Año</div>
+            <button class="mini-btn" onclick="changeMonth(1)">›</button>
+          </div>
+          <div class="cal-weekdays"><span>D</span><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span></div>
+          <div id="cal-grid" class="cal-grid"></div>
+          <div id="cal-footer" class="cal-footer">Toca un día dorado para ver el festivo</div>
+        </div>
+
+        <!-- 4. SISMOS EN VENEZUELA -->
+        <div id="panel-sismos" class="panel">
+          <div class="section-head">
+            <span>🌋 Sismos · Venezuela</span>
+            <button class="mini-btn" onclick="fetchEarthquakes()">Actualizar</button>
+          </div>
+          <div id="sismos-list" class="scroll-list">
+            <div class="list-row"><div class="row-main"><div class="row-title">Consultando red sísmica USGS…</div></div></div>
+          </div>
+        </div>
+
+        <!-- 5. MEDIA: GUARIMBA DIGITAL + OPENTUNE + NEWPIPE -->
+        <div id="panel-media" class="panel">
+          <button class="guarimba-btn" onclick="openGuarimba(false)">
+            <div class="row-main">
+              <div class="btn-title">🔴 Guarimba Digital</div>
+              <div class="btn-sub">En vivo o más reciente · NewPipe</div>
+            </div>
+            <span style="font-size:20px;">📺</span>
+          </button>
+          <div class="grid-2">
+            <button class="glass-btn opentune-btn" onclick="openOpenTune()">
+              <div class="btn-title">🎵 OpenTune</div>
+              <div class="btn-sub">Música</div>
+            </button>
+            <button class="glass-btn" onclick="openGuarimba(true)">
+              <div class="btn-title">🎞️ Últimos</div>
+              <div class="btn-sub">Guarimba · NewPipe</div>
+            </button>
+          </div>
+          <div style="margin-top:8px;">
+            <button class="glass-btn" style="width:100%; text-align:center; padding:8px;" onclick="openYT('')">
+              <span class="btn-title">▶️ Abrir NewPipe</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 6. MOCHI (SOLO MOCHI + HABLAR + CONSULTAS WEB) -->
+        <div id="panel-voice" class="panel">
+          <div class="mochi-row">
+            <button class="mochi-visor" onclick="petMochi()">
+              <svg width="78" height="48" viewBox="0 0 100 62">
+                <ellipse id="blush-l" class="mochi-blush" cx="18" cy="40" rx="7" ry="4" opacity="0.25"/>
+                <ellipse id="blush-r" class="mochi-blush" cx="82" cy="40" rx="7" ry="4" opacity="0.25"/>
+                <g id="eyes-group">
+                  <rect id="eye-l" class="mochi-eye" x="21" y="16" width="18" height="24" rx="9"/>
+                  <rect id="eye-r" class="mochi-eye" x="61" y="16" width="18" height="24" rx="9"/>
+                  <path id="happy-l" d="M21 30 Q30 18 39 30" stroke="#7dd3fc" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0"/>
+                  <path id="happy-r" d="M61 30 Q70 18 79 30" stroke="#7dd3fc" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0"/>
+                </g>
+                <path id="mochi-mouth" class="mochi-mouth" d="M43 45 Q50 51 57 45"/>
+              </svg>
+            </button>
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:14px; font-weight:700;">Mochi</div>
+              <div class="mochi-actions">
+                <button class="mochi-chip mochi-chip-mic" onclick="startVoice()">🎙️ Hablar</button>
+                <button class="mochi-chip" onclick="focusWebQuery()">🌐 Consultas web</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="voice-msg" class="mochi-answer">Hola 👋 Toca Hablar o escribe abajo para buscar recetas, hacer consultas web o controlar tus apps.</div>
+
+          <div class="ask-row">
+            <input id="mochi-text-input" class="key-input" type="text" placeholder="Busca en la web o pide una receta…" />
+            <button class="mini-btn" onclick="sendTypedQuery()">Ir</button>
+          </div>
+          <div id="gemini-key-box" class="key-row">
+            <input id="gemini-key-input" class="key-input" type="password" placeholder="Gemini API Key gratis (aistudio.google.com)" />
+            <button class="mini-btn" onclick="saveApiKey()">Guardar</button>
+          </div>
+        </div>
+
+        <!-- PANEL EXTRA: NOTICIAS & APPS -->
+        <div id="panel-drawer" class="panel">
+          <div class="section-head">
+            <span id="drawer-title">📰 Noticias VE & Mundo</span>
+            <div style="display:flex; gap:4px;">
+              <button class="mini-btn" onclick="openDrawer('news')">Noticias</button>
+              <button class="mini-btn" onclick="openDrawer('apps')">Apps</button>
+              <button class="mini-btn" onclick="switchTab('clock')">✕</button>
+            </div>
+          </div>
+          <div id="news-list" class="scroll-list">
+            <div class="list-row"><div class="row-main"><div class="row-title">Cargando titulares…</div></div></div>
+          </div>
+          <div id="apps-grid" class="grid-3" style="display:none;">
+            <button class="glass-btn app-tile" onclick="openOpenTune()"><div class="icon">🎵</div><div class="lbl">OpenTune</div></button>
+            <button class="glass-btn app-tile" onclick="openGuarimba(false)"><div class="icon">📺</div><div class="lbl">Guarimba</div></button>
+            <button class="glass-btn app-tile" onclick="openAlarms()"><div class="icon">⏰</div><div class="lbl">Alarma</div></button>
+            <button class="glass-btn app-tile" onclick="openSettings()"><div class="icon">⚙️</div><div class="lbl">Ajustes</div></button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Glass Nav -->
+      <div class="bottom-nav">
+        <button class="nav-btn active" data-tab="clock">Reloj</button>
+        <button class="nav-btn" data-tab="weather">Clima</button>
+        <button class="nav-btn" data-tab="calendar">Cal</button>
+        <button class="nav-btn" data-tab="sismos">Sismos</button>
+        <button class="nav-btn" data-tab="media">Media</button>
+        <button class="nav-btn" data-tab="voice">Mochi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barra sutil de noticias -->
+  <div class="news-ticker" onclick="openDrawer('news')">
+    <div class="ticker-left">
+      <span id="ticker-tag" class="ticker-tag">🇻🇪 VE</span>
+      <span id="ticker-text" class="ticker-text">Cargando últimas noticias de Venezuela e internacionales…</span>
+    </div>
+    <span style="opacity:0.68; flex-shrink:0;">Ver ▸</span>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('zulia-canvas');
+    const ctx = canvas.getContext('2d');
+    const isAndroid = typeof window.AndroidBridge !== 'undefined';
+
+    // Resolución optimizada para Snapdragon 410 / Adreno 306
+    let W = window.innerWidth, H = window.innerHeight;
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize(); window.addEventListener('resize', resize);
+
+    const PRESETS = {
+      catatumbo: { skyTop: '#0d1324', skyMid: '#232c44', skyHor: '#3c435c', lakeTop: '#1b2236', lakeBot: '#0b0f1b', cloudColor: [30,38,58], cloudAlpha: 0.7, bridgeColor: '#0e1320', bridgeLights: true, lightIntensity: 0.85, rain: true, lightningRate: 0.012, stars: false, sun: null },
+      sunset:    { skyTop: '#241438', skyMid: '#9a3b58', skyHor: '#f49a47', lakeTop: '#c46251', lakeBot: '#1d1229', cloudColor: [244,148,92], cloudAlpha: 0.38, bridgeColor: '#1a0f21', bridgeLights: true, lightIntensity: 0.75, rain: false, lightningRate: 0.001, stars: false, sun: { x: 0.72, y: 0.46, r: 28, color: '#ffe1a8' } },
+      sunny:     { skyTop: '#1565a8', skyMid: '#48a4de', skyHor: '#a6dcf5', lakeTop: '#2a84ba', lakeBot: '#0f3c63', cloudColor: [255,255,255], cloudAlpha: 0.48, bridgeColor: '#1c3347', bridgeLights: false, lightIntensity: 0, rain: false, lightningRate: 0, stars: false, sun: { x: 0.76, y: 0.22, r: 24, color: '#fff7cf' } },
+      cloudy:    { skyTop: '#28323f', skyMid: '#4c5766', skyHor: '#7d8896', lakeTop: '#4c5663', lakeBot: '#1c222b', cloudColor: [90,102,118], cloudAlpha: 0.52, bridgeColor: '#1c222b', bridgeLights: true, lightIntensity: 0.35, rain: false, lightningRate: 0.002, stars: false, sun: null },
+      night:     { skyTop: '#050814', skyMid: '#0e1730', skyHor: '#1c2c4d', lakeTop: '#121d38', lakeBot: '#050914', cloudColor: [24,34,62], cloudAlpha: 0.4, bridgeColor: '#090e1c', bridgeLights: true, lightIntensity: 1.0, rain: false, lightningRate: 0.005, stars: true, sun: null }
+    };
+
+    let autoMode = true, sceneMode = 'catatumbo', t = 0;
+    let weatherSummary = 'Clima de Ciudad Ojeda aún cargando.';
+    let quakeSummary = 'Sin sismos cargados todavía.';
+    let newsHeadlines = [], tickerIdx = 0;
+
+    // Detección automática de feriados animados: Nochebuena/Navidad (24-25 Dic) y Fin de Año/Año Nuevo (31 Dic - 1 Ene)
+    function getActiveHolidayAnim() {
+      const n = new Date(), m = n.getMonth(), d = n.getDate();
+      if (m === 11 && (d === 24 || d === 25)) return 'navidad';
+      if ((m === 11 && d === 31) || (m === 0 && d === 1)) return 'newyear';
+      return 'none';
+    }
+    let activeHolidayAnim = getActiveHolidayAnim();
+
+    const clouds = Array.from({ length: 7 }, (_, i) => ({ x: Math.random() * 900, y: 24 + (i % 3) * 38, w: 130 + Math.random() * 150, h: 24 + Math.random() * 24, speed: 0.16 + Math.random() * 0.22 }));
+    const stars = Array.from({ length: 32 }, () => ({ x: Math.random(), y: Math.random() * 0.44, r: 0.7 + Math.random() * 1.1, phase: Math.random() * 6.28 }));
+    const raindrops = Array.from({ length: 65 }, () => ({ x: Math.random() * 900, y: Math.random() * 500, len: 10 + Math.random() * 12, speed: 7 + Math.random() * 5 }));
+    let activeBolts = [], flashAlpha = 0, sheetGlow = { x: 200, y: 80, alpha: 0 };
+
+    // Elementos festivos (solo consumen CPU en los días feriados)
+    let santaX = -140;
+    const sleighSparkles = [];
+    const goldDust = Array.from({ length: 20 }, () => ({ x: Math.random(), y: Math.random() * 0.65, r: 1 + Math.random() * 1.5, vy: 0.001 + Math.random() * 0.0014, ph: Math.random() * 6.28 }));
+    const fireworks = [];
+
+    function spawnFirework() {
+      const fx = W * (0.12 + Math.random() * 0.76), fy = H * (0.1 + Math.random() * 0.28);
+      const colors = ['#fde047', '#38bdf8', '#f472b6', '#c084fc', '#4ade80', '#fb923c'];
+      const col = colors[Math.floor(Math.random() * colors.length)];
+      const particles = [];
+      for (let i = 0; i < 22; i++) {
+        const ang = (6.28 * i) / 22, spd = 1.2 + Math.random() * 2.2;
+        particles.push({ x: fx, y: fy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.0 });
+      }
+      fireworks.push({ color: col, particles });
+    }
+
+    function drawStarOfBethlehem(cx, cy) {
+      const pulse = 0.85 + 0.15 * Math.sin(t * 0.08);
+      const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, 40 * pulse);
+      halo.addColorStop(0, 'rgba(255,248,210,0.95)');
+      halo.addColorStop(0.32, 'rgba(253,224,71,0.36)');
+      halo.addColorStop(1, 'rgba(253,224,71,0)');
+      ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, 40 * pulse, 0, 6.28); ctx.fill();
+      ctx.fillStyle = '#fffbeb'; ctx.beginPath();
+      ctx.moveTo(cx, cy - 22 * pulse); ctx.lineTo(cx + 3, cy - 3); ctx.lineTo(cx + 18 * pulse, cy);
+      ctx.lineTo(cx + 3, cy + 3); ctx.lineTo(cx, cy + 28 * pulse); ctx.lineTo(cx - 3, cy + 3);
+      ctx.lineTo(cx - 18 * pulse, cy); ctx.lineTo(cx - 3, cy - 3); ctx.closePath(); ctx.fill();
+    }
+
+    function drawSantaSleigh() {
+      santaX += 1.4;
+      if (santaX > W + 160) santaX = -150;
+      const sy = H * 0.17 + Math.sin(santaX * 0.015) * 14;
+      if (t % 2 === 0) sleighSparkles.push({ x: santaX - 24, y: sy + 6, life: 1, r: 1.6 });
+      for (let i = sleighSparkles.length - 1; i >= 0; i--) {
+        const sp = sleighSparkles[i];
+        ctx.fillStyle = `rgba(253,224,71,${sp.life * 0.85})`;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.r * sp.life, 0, 6.28); ctx.fill();
+        sp.x -= 0.4; sp.y += 0.25; sp.life -= 0.035;
+        if (sp.life <= 0) sleighSparkles.splice(i, 1);
+      }
+      ctx.save(); ctx.translate(santaX, sy);
+      ctx.strokeStyle = 'rgba(253,224,71,0.7)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(8, 2); ctx.lineTo(52, -2); ctx.stroke();
+      [28, 50].forEach((rx, idx) => {
+        const bob = Math.sin(t * 0.2 + idx) * 2;
+        ctx.fillStyle = '#0c1020';
+        ctx.beginPath(); ctx.ellipse(rx, bob, 7, 3.2, -0.1, 0, 6.28); ctx.fill();
+        ctx.beginPath(); ctx.arc(rx + 7, bob - 4, 2.6, 0, 6.28); ctx.fill();
+        if (idx === 1) { ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(rx + 9.5, bob - 3.5, 1.8, 0, 6.28); ctx.fill(); }
+      });
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-22, 10); ctx.lineTo(10, 10); ctx.quadraticCurveTo(15, 10, 14, 5); ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.moveTo(-20, 8); ctx.lineTo(8, 8); ctx.lineTo(11, 1); ctx.lineTo(-16, 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(-4, -3, 3.5, 0, 6.28); ctx.fill();
+      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(-8, -4); ctx.lineTo(0, -4); ctx.lineTo(-6, -11); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-6, -11, 1.6, 0, 6.28); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawFireworks(horizonY) {
+      if (Math.random() < 0.045) spawnFirework();
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const fw = fireworks[i]; let alive = false;
+        fw.particles.forEach(p => {
+          p.x += p.vx; p.y += p.vy; p.vy += 0.035; p.vx *= 0.985; p.life -= 0.024;
+          if (p.life > 0) {
+            alive = true;
+            ctx.globalAlpha = p.life; ctx.fillStyle = fw.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 1.9, 0, 6.28); ctx.fill();
+            if (p.y < horizonY) { ctx.globalAlpha = p.life * 0.28; ctx.fillRect(p.x - 2, horizonY + (horizonY - p.y) * 0.45, 4, 1.5); }
+          }
+        });
+        ctx.globalAlpha = 1;
+        if (!alive) fireworks.splice(i, 1);
+      }
+    }
+
+    function createBranch(x1, y1, x2, y2, d, depth) {
+      if (depth === 0) return [[x1, y1, x2, y2]];
+      const mx = (x1 + x2) / 2 + (Math.random() - 0.5) * d, my = (y1 + y2) / 2 + (Math.random() - 0.5) * d * 0.35;
+      return [...createBranch(x1, y1, mx, my, d * 0.55, depth - 1), ...createBranch(mx, my, x2, y2, d * 0.55, depth - 1)];
+    }
+    function triggerCatatumbo(forced) {
+      const sx = W * (0.14 + Math.random() * 0.72), sy = H * 0.08;
+      sheetGlow = { x: sx, y: sy + 24, alpha: 0.7 };
+      activeBolts.push({ segs: createBranch(sx, sy, sx + (Math.random() - 0.5) * 85, H * 0.55, 48, 3), life: 1.0 });
+      flashAlpha = 0.52;
+      if (forced && typeof setMochiMood === 'function') setMochiMood('shocked', 850);
+    }
+
+    function drawBridge(horizonY, p, isRefl) {
+      ctx.save();
+      if (isRefl) { ctx.translate(0, horizonY * 2); ctx.scale(1, -0.78); ctx.globalAlpha = 0.28; }
+      const deckYBase = horizonY - 12, spanStart = W * 0.04, spanEnd = W * 0.96, cx = W * 0.5;
+      const deckYAt = x => { const n = (x - cx) / (W * 0.46); return deckYBase - Math.max(0, 1 - n * n * 1.45) * Math.min(34, H * 0.075); };
+      const towerXs = [-0.26, -0.156, -0.052, 0.052, 0.156, 0.26].map(o => cx + W * o);
+      ctx.fillStyle = p.bridgeColor;
+      for (let i = 0; i < 20; i++) {
+        const x = spanStart + (spanEnd - spanStart) * (i / 19);
+        if (x > towerXs[0] - 12 && x < towerXs[5] + 12) continue;
+        const dy = deckYAt(x); ctx.fillRect(x - 1.4, dy, 2.8, horizonY - dy + 2);
+      }
+      towerXs.forEach((tx, idx) => {
+        const dy = deckYAt(tx), inner = idx >= 1 && idx <= 4, th = (inner ? 0.16 : 0.13) * H, topY = dy - th, bw = inner ? 11 : 9, tw = 3.2;
+        ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(20,26,40,0.65)';
+        for (let c = 1; c <= 3; c++) {
+          const sp = c * (W * 0.017);
+          ctx.beginPath(); ctx.moveTo(tx - tw * 0.5, topY + 7); ctx.lineTo(tx - sp, deckYAt(tx - sp));
+          ctx.moveTo(tx + tw * 0.5, topY + 7); ctx.lineTo(tx + sp, deckYAt(tx + sp)); ctx.stroke();
+        }
+        ctx.lineWidth = inner ? 2.4 : 2.0; ctx.strokeStyle = p.bridgeColor;
+        ctx.beginPath();
+        ctx.moveTo(tx - bw, horizonY + 1); ctx.lineTo(tx - tw, topY); ctx.lineTo(tx + tw, topY); ctx.lineTo(tx + bw, horizonY + 1);
+        ctx.moveTo(tx - bw * 0.72, dy); ctx.lineTo(tx + bw * 0.72, dy);
+        ctx.moveTo(tx - bw * 0.5, topY + th * 0.42); ctx.lineTo(tx + bw * 0.5, topY + th * 0.42);
+        ctx.stroke();
+        if (p.bridgeLights) {
+          ctx.fillStyle = `rgba(255,195,110,${0.85 * p.lightIntensity})`;
+          ctx.beginPath(); ctx.arc(tx, topY - 1, isRefl ? 2.2 : 1.8, 0, 6.28); ctx.fill();
+        }
+      });
+      ctx.strokeStyle = p.bridgeColor; ctx.lineWidth = 3.1; ctx.beginPath();
+      for (let x = spanStart; x <= spanEnd; x += 10) { const y = deckYAt(x); x === spanStart ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPalm(bx, by, h, lean, sc) {
+      const sway = Math.sin(t * 0.02 + bx * 0.02) * 3 * sc;
+      const tx = bx + lean * h + sway, ty = by - h, cx = bx + lean * h * 0.45 + sway * 0.4, cy = by - h * 0.55;
+      ctx.strokeStyle = '#070a12'; ctx.lineCap = 'round'; ctx.lineWidth = 5.2 * sc;
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(cx, cy, tx, ty); ctx.stroke();
+      [-2.6, -2.0, -1.4, -0.7, -0.1, 0.4, 0.85].forEach((a, i) => {
+        const len = (34 + (i % 3) * 8) * sc;
+        ctx.lineWidth = 2 * sc; ctx.beginPath(); ctx.moveTo(tx, ty);
+        ctx.quadraticCurveTo(tx + Math.cos(a) * len * 0.55, ty + Math.sin(a) * len * 0.35 - 5 * sc, tx + Math.cos(a) * len, ty + Math.sin(a) * len + 14 * sc); ctx.stroke();
+      });
+    }
+
+    // Limitador a ~30 FPS para máxima fluidez sin calentar el Snapdragon 410
+    let lastFrame = 0;
+    function drawFrame(ts) {
+      requestAnimationFrame(drawFrame);
+      if (ts - lastFrame < 33) return;
+      lastFrame = ts;
+      t++;
+
+      const p = PRESETS[sceneMode] || PRESETS.catatumbo, horizonY = H * 0.55;
+      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+      sky.addColorStop(0, p.skyTop); sky.addColorStop(0.58, p.skyMid); sky.addColorStop(1, p.skyHor);
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, horizonY + 2);
+
+      if (p.stars || activeHolidayAnim !== 'none') stars.forEach(s => { ctx.fillStyle = `rgba(235,244,255,${(0.4 + 0.6 * Math.sin(t * 0.04 + s.phase)) * 0.72})`; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, 6.28); ctx.fill(); });
+      if (p.sun) { const sx = W * p.sun.x, sy = H * p.sun.y, g = ctx.createRadialGradient(sx, sy, 2, sx, sy, p.sun.r * 3.6); g.addColorStop(0, p.sun.color); g.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, p.sun.r * 3.6, 0, 6.28); ctx.fill(); }
+      if (sheetGlow.alpha > 0.01) { const lg = ctx.createRadialGradient(sheetGlow.x, sheetGlow.y, 4, sheetGlow.x, sheetGlow.y, W * 0.34); lg.addColorStop(0, `rgba(216,180,254,${sheetGlow.alpha * 0.68})`); lg.addColorStop(1, 'rgba(99,102,241,0)'); ctx.fillStyle = lg; ctx.fillRect(0, 0, W, horizonY); sheetGlow.alpha *= 0.86; }
+      clouds.forEach(c => {
+        c.x += c.speed; if (c.x - c.w > W) c.x = -c.w;
+        const [r, g, b] = p.cloudColor, boost = flashAlpha * 70;
+        const gr = ctx.createRadialGradient(c.x, c.y, c.h * 0.2, c.x, c.y, c.w * 0.65);
+        gr.addColorStop(0, `rgba(${Math.min(255,r+boost)},${Math.min(255,g+boost*0.9)},${Math.min(255,b+boost*1.2)},${p.cloudAlpha})`);
+        gr.addColorStop(1, `rgba(${r},${g},${b},0)`); ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.ellipse(c.x, c.y, c.w * 0.65, c.h, 0, 0, 6.28); ctx.fill();
+      });
+
+      if (p.lightningRate > 0 && Math.random() < p.lightningRate) triggerCatatumbo(false);
+      for (let i = activeBolts.length - 1; i >= 0; i--) {
+        const b = activeBolts[i]; ctx.lineCap = 'round';
+        ctx.strokeStyle = `rgba(192,132,252,${b.life * 0.45})`; ctx.lineWidth = 6;
+        ctx.beginPath(); b.segs.forEach(([x1,y1,x2,y2]) => { ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); }); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${b.life})`; ctx.lineWidth = 1.4; ctx.stroke();
+        b.life *= 0.82; if (b.life < 0.05) activeBolts.splice(i, 1);
+      }
+
+      if (activeHolidayAnim === 'navidad') {
+        drawStarOfBethlehem(W * 0.82, H * 0.17);
+        drawSantaSleigh();
+        goldDust.forEach(d => {
+          d.y += d.vy; if (d.y > 0.85) { d.y = 0; d.x = Math.random(); }
+          ctx.fillStyle = `rgba(254,240,138,${0.35 + 0.3 * Math.sin(t * 0.08 + d.ph)})`;
+          ctx.beginPath(); ctx.arc(d.x * W, d.y * H, d.r, 0, 6.28); ctx.fill();
+        });
+      }
+
+      const lake = ctx.createLinearGradient(0, horizonY, 0, H);
+      lake.addColorStop(0, p.lakeTop); lake.addColorStop(1, p.lakeBot);
+      ctx.fillStyle = lake; ctx.fillRect(0, horizonY, W, H - horizonY);
+      drawBridge(horizonY, p, true);
+      drawBridge(horizonY, p, false);
+
+      if (activeHolidayAnim === 'newyear') drawFireworks(horizonY);
+
+      if (p.rain) {
+        ctx.strokeStyle = 'rgba(205,224,255,0.28)'; ctx.lineWidth = 1; ctx.beginPath();
+        raindrops.forEach(d => { d.y += d.speed; d.x -= d.speed * 0.2; if (d.y > H) { d.y = -15; d.x = Math.random() * (W + 100); } ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.len * 0.2, d.y + d.len); });
+        ctx.stroke();
+      }
+      drawPalm(W * 0.05, H - 22, H * 0.54, 0.18, 1.0);
+      drawPalm(W * 0.95, H - 22, H * 0.56, -0.17, 1.0);
+      if (flashAlpha > 0.005) { ctx.fillStyle = `rgba(224,200,255,${flashAlpha * 0.14})`; ctx.fillRect(0, 0, W, H); flashAlpha *= 0.85; }
+    }
+
+    // CALENDARIO Y FESTIVOS VENEZUELA + ZULIA
+    const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    const DIAS = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+    const nowInit = new Date(); let calYear = nowInit.getFullYear(), calMonth = nowInit.getMonth();
+
+    function getEasterDate(y) {
+      const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+      return new Date(y, Math.floor((h+l-7*m+114)/31)-1, ((h+l-7*m+114)%31)+1);
+    }
+    function getHolidaysForYear(y) {
+      const map = {
+        '0-1': '🎆 Año Nuevo', '0-28': '💛 Día de la Zulianidad', '3-19': '🇻🇪 19 de Abril',
+        '4-1': '🛠️ Día del Trabajador', '5-24': '⚔️ Batalla de Carabobo', '6-5': '🇻🇪 Independencia',
+        '6-24': '⚓ Batalla Naval del Lago', '9-12': '🌎 Resistencia Indígena', '9-24': '🏛️ Rafael Urdaneta',
+        '10-18': '✨ Día de La Chinita', '11-24': '🎅 Nochebuena / Niño Jesús', '11-25': '🎁 Navidad', '11-31': '🎆 Fin de Año'
+      };
+      const easter = getEasterDate(y);
+      const sh = n => { const dt = new Date(easter); dt.setDate(dt.getDate() + n); return `${dt.getMonth()}-${dt.getDate()}`; };
+      map[sh(-48)] = '🎭 Lunes de Carnaval'; map[sh(-47)] = '🎭 Martes de Carnaval';
+      map[sh(-3)]  = '✝️ Jueves Santo'; map[sh(-2)] = '✝️ Viernes Santo';
+      return map;
+    }
+
+    function renderCalendar() {
+      const today = new Date(), hols = getHolidaysForYear(calYear);
+      document.getElementById('cal-month-title').textContent = `${MESES[calMonth]} ${calYear}`;
+      const grid = document.getElementById('cal-grid'); grid.innerHTML = '';
+      const firstDay = new Date(calYear, calMonth, 1).getDay(), daysInMonth = new Date(calYear, calMonth + 1, 0).getDate(), mh = [];
+      for (let i = 0; i < firstDay; i++) grid.innerHTML += '<div></div>';
+      for (let d = 1; d <= daysInMonth; d++) {
+        const hol = hols[`${calMonth}-${d}`], isToday = d === today.getDate() && calMonth === today.getMonth() && calYear === today.getFullYear();
+        if (hol) mh.push(`${d} ${MESES[calMonth].slice(0,3)}: ${hol}`);
+        const cell = document.createElement('div');
+        cell.className = 'cal-cell' + (isToday ? ' cal-today' : '') + (hol ? ' cal-holiday' : '');
+        cell.textContent = d;
+        cell.onclick = () => { document.getElementById('cal-footer').textContent = hol ? `${d} ${MESES[calMonth]}: ${hol}` : `${d} de ${MESES[calMonth]} de ${calYear}`; };
+        grid.appendChild(cell);
+      }
+      document.getElementById('cal-footer').textContent = mh.length ? mh.join(' · ') : 'Sin feriados oficiales este mes';
+    }
+    function changeMonth(delta) {
+      calMonth += delta;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      if (calMonth > 11) { calMonth = 0; calYear++; }
+      renderCalendar();
+    }
+    function updateNextHoliday() {
+      const n = new Date(), y = n.getFullYear(), list = [];
+      [y, y + 1].forEach(yr => {
+        Object.entries(getHolidaysForYear(yr)).forEach(([k, name]) => {
+          const [mo, da] = k.split('-').map(Number), dt = new Date(yr, mo, da);
+          if (dt >= new Date(n.getFullYear(), n.getMonth(), n.getDate())) list.push({ dt, name, mo, da });
+        });
+      });
+      list.sort((a, b) => a.dt - b.dt);
+      if (list.length) {
+        const nx = list[0];
+        document.getElementById('next-holiday-btn').textContent = `${nx.name} (${nx.da} ${MESES[nx.mo].slice(0,3)})`;
+      }
+    }
+
+    // CLIMA REAL CIUDAD OJEDA, LAGUNILLAS (10.1963, -71.3082)
+    function wmoToInfo(code, hour) {
+      if ([95, 96, 99].includes(code)) return { mode: 'catatumbo', label: 'Tormenta · Catatumbo', emoji: '⛈️' };
+      if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return { mode: 'catatumbo', label: 'Lluvia · Lagunillas', emoji: '🌧️' };
+      if (hour >= 17 && hour <= 18) return { mode: 'sunset', label: 'Atardecer · Lagunillas', emoji: '🌅' };
+      if (hour >= 19 || hour < 6) return { mode: 'night', label: 'Noche · Ciudad Ojeda', emoji: '🌙' };
+      if ([2, 3, 45, 48].includes(code)) return { mode: 'cloudy', label: 'Nublado · Ciudad Ojeda', emoji: '☁️' };
+      return { mode: 'sunny', label: 'Soleado · Ciudad Ojeda', emoji: '☀️' };
+    }
+    async function fetchCiudadOjedaWeather() {
+      try {
+        const url = 'https://api.open-meteo.com/v1/forecast?latitude=10.1963&longitude=-71.3082&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code&timezone=America%2FCaracas&forecast_days=1';
+        const data = await (await fetch(url)).json();
+        const c = data.current, nowH = new Date().getHours(), info = wmoToInfo(c.weather_code, nowH), tRound = Math.round(c.temperature_2m) + '°';
+        document.getElementById('mini-w-emoji').textContent = info.emoji;
+        document.getElementById('mini-w-temp').textContent = tRound;
+        document.getElementById('temp-main').textContent = tRound;
+        document.getElementById('weather-label').textContent = info.label;
+        document.getElementById('weather-meta').textContent = `ST ${Math.round(c.apparent_temperature)}° · Hum ${c.relative_humidity_2m}%`;
+        document.getElementById('weather-emoji').textContent = info.emoji;
+        document.getElementById('weather-wind').textContent = Math.round(c.wind_speed_10m) + ' km/h';
+        weatherSummary = `En Ciudad Ojeda hacen ${Math.round(c.temperature_2m)} grados, ST ${Math.round(c.apparent_temperature)}, humedad ${c.relative_humidity_2m}%.`;
+        if (autoMode) sceneMode = info.mode;
+
+        const strip = document.getElementById('hourly-strip'); strip.innerHTML = '';
+        for (let i = 0; i < 5; i++) {
+          const idx = Math.min(nowH + i, data.hourly.temperature_2m.length - 1);
+          const hTemp = Math.round(data.hourly.temperature_2m[idx]), hInfo = wmoToInfo(data.hourly.weather_code[idx], idx);
+          strip.innerHTML += `<div class="h-col"><span class="h-lbl">${i === 0 ? 'Ahora' : idx + 'h'}</span><span>${hInfo.emoji}</span><span class="h-val">${hTemp}°</span></div>`;
+        }
+      } catch (e) {}
+    }
+
+    // SISMOS & NOTICIAS
+    function relativeTime(ms) { const mins = Math.max(1, Math.round((Date.now() - ms) / 60000)); if (mins < 60) return `Hace ${mins} min`; const hrs = Math.round(mins / 60); return hrs < 24 ? `Hace ${hrs}h` : `Hace ${Math.round(hrs / 24)}d`; }
+    function renderEarthquakes(geo) {
+      const list = document.getElementById('sismos-list'), feats = (geo && geo.features) ? geo.features : [];
+      if (!feats.length) { list.innerHTML = '<div class="list-row"><div class="row-main"><div class="row-title">Sin sismos recientes</div></div></div>'; return; }
+      list.innerHTML = '';
+      feats.slice(0, 6).forEach((f, idx) => {
+        const mag = Number(f.properties.mag || 0).toFixed(1), place = f.properties.place || 'Venezuela', depth = f.geometry ? Math.round(f.geometry.coordinates[2]) : '?', when = relativeTime(f.properties.time);
+        const cls = mag >= 4.5 ? 'mag-high' : (mag >= 3.5 ? 'mag-mid' : 'mag-low');
+        if (idx === 0) quakeSummary = `Último sismo: magnitud ${mag} en ${place}, prof. ${depth} km, ${when}.`;
+        list.innerHTML += `<div class="list-row"><span class="mag-badge ${cls}">M ${mag}</span><div class="row-main"><div class="row-title">${place}</div><div class="row-sub">Prof. ${depth} km · ${when}</div></div></div>`;
+      });
+    }
+    window.onEarthquakesLoaded = raw => { try { renderEarthquakes(JSON.parse(raw)); } catch (e) {} };
+    async function fetchEarthquakes() {
+      if (isAndroid) { AndroidBridge.fetchEarthquakesAsync(); return; }
+      try { renderEarthquakes(await (await fetch('https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=0.5&maxlatitude=13.5&minlongitude=-74.0&maxlongitude=-59.0&orderby=time&limit=6')).json()); } catch (e) {}
+    }
+    window.onNewsLoaded = function(rawJson) {
+      try {
+        const items = JSON.parse(rawJson); if (!items.length) return;
+        newsHeadlines = items; const c = document.getElementById('news-list'); c.innerHTML = '';
+        items.forEach(item => {
+          const isVe = item.tag === 'VE', div = document.createElement('div');
+          div.className = 'list-row'; div.style.cursor = 'pointer';
+          div.innerHTML = `<div class="row-main"><div class="row-title"><strong style="color:${isVe ? '#fde047' : '#93c5fd'};">${isVe ? '🇻🇪 VE' : '🌍 MUNDO'}:</strong> ${item.title}</div></div>`;
+          div.onclick = () => { if (item.link && isAndroid) AndroidBridge.openUrl(item.link); };
+          c.appendChild(div);
+        });
+        updateTicker();
+      } catch (e) {}
+    };
+    function updateTicker() {
+      if (!newsHeadlines.length) return;
+      const it = newsHeadlines[tickerIdx++ % newsHeadlines.length], tag = document.getElementById('ticker-tag'), isVe = it.tag === 'VE';
+      tag.textContent = isVe ? '🇻🇪 VE' : '🌍 MUNDO';
+      tag.style.background = isVe ? 'rgba(250,204,21,0.22)' : 'rgba(96,165,250,0.24)';
+      tag.style.color = isVe ? '#fef08a' : '#bfdbfe';
+      document.getElementById('ticker-text').textContent = it.title;
+    }
+
+    // MOCHI + GEMINI WEB/RECIPES
+    let mochiMood = 'idle', moodTimer = null;
+    function setMochiMood(mood, revertMs) {
+      mochiMood = mood; clearTimeout(moodTimer);
+      const eyeL = document.getElementById('eye-l'), eyeR = document.getElementById('eye-r'), happyL = document.getElementById('happy-l'), happyR = document.getElementById('happy-r'), blushL = document.getElementById('blush-l'), blushR = document.getElementById('blush-r'), mouth = document.getElementById('mochi-mouth');
+      if (!eyeL) return;
+      eyeL.setAttribute('opacity','1'); eyeR.setAttribute('opacity','1'); happyL.setAttribute('opacity','0'); happyR.setAttribute('opacity','0');
+      eyeL.setAttribute('y','16'); eyeR.setAttribute('y','16'); eyeL.setAttribute('height','24'); eyeR.setAttribute('height','24');
+      blushL.setAttribute('opacity','0.25'); blushR.setAttribute('opacity','0.25'); mouth.setAttribute('d','M43 45 Q50 51 57 45');
+      if (mood === 'happy') { eyeL.setAttribute('opacity','0'); eyeR.setAttribute('opacity','0'); happyL.setAttribute('opacity','1'); happyR.setAttribute('opacity','1'); blushL.setAttribute('opacity','0.85'); blushR.setAttribute('opacity','0.85'); mouth.setAttribute('d','M41 44 Q50 55 59 44'); }
+      else if (mood === 'shocked') { eyeL.setAttribute('y','12'); eyeR.setAttribute('y','12'); eyeL.setAttribute('height','28'); eyeR.setAttribute('height','28'); mouth.setAttribute('d','M46 47 A4 4 0 1 0 54 47 A4 4 0 1 0 46 47'); }
+      else if (mood === 'thinking') { eyeL.setAttribute('height','18'); eyeR.setAttribute('height','22'); mouth.setAttribute('d','M45 48 Q50 45 55 48'); }
+      if (revertMs > 0) moodTimer = setTimeout(() => setMochiMood('idle', 0), revertMs);
+    }
+    setInterval(() => {
+      if (mochiMood !== 'idle') return;
+      const eyeL = document.getElementById('eye-l'), eyeR = document.getElementById('eye-r'); if (!eyeL) return;
+      eyeL.setAttribute('height','3'); eyeR.setAttribute('height','3'); eyeL.setAttribute('y','28'); eyeR.setAttribute('y','28');
+      setTimeout(() => { if (mochiMood === 'idle') { eyeL.setAttribute('height','24'); eyeR.setAttribute('height','24'); eyeL.setAttribute('y','16'); eyeR.setAttribute('y','16'); } }, 130);
+    }, 3600);
+
+    function petMochi() { setMochiMood('happy', 1600); document.getElementById('voice-msg').textContent = '¡Jeje! 😊 ¿Qué consultamos hoy?'; }
+    function focusWebQuery() { document.getElementById('mochi-text-input').focus(); }
+    function sendTypedQuery() { const i = document.getElementById('mochi-text-input'), q = i.value.trim(); if (!q) return; i.value = ''; window.onVoiceResult(q); }
+    function saveApiKey() {
+      const val = document.getElementById('gemini-key-input').value.trim(); if (!val) return;
+      if (isAndroid) AndroidBridge.saveGeminiApiKey(val);
+      document.getElementById('gemini-key-input').value = ''; document.getElementById('gemini-key-box').style.display = 'none';
+      setMochiMood('happy', 1800); document.getElementById('voice-msg').textContent = '¡Listo! Ya puedo buscar recetas y hacer consultas web en vivo.';
+    }
+    function startVoice() { setMochiMood('thinking', 0); if (isAndroid) AndroidBridge.startVoiceRecognition(); }
+    function executeAction(a, p) {
+      if (a === 'OPEN_OPENTUNE') openOpenTune(); else if (a === 'OPEN_GUARIMBA') openGuarimba(false);
+      else if (a === 'OPEN_NEWPIPE') openYT(p || ''); else if (a === 'OPEN_SETTINGS') openSettings();
+      else if (a === 'CATATUMBO') { autoMode = false; sceneMode = 'catatumbo'; triggerCatatumbo(true); }
+      else if (a === 'SET_ALARM' && p && p.includes(':') && isAndroid) { const [h, m] = p.split(':').map(Number); if (!isNaN(h) && !isNaN(m)) AndroidBridge.setAlarm(h, m); }
+    }
+    window.onGeminiReply = function(raw) {
+      try {
+        const obj = JSON.parse(raw), spoken = obj.spoken || obj.reply || raw, display = obj.display || spoken;
+        setMochiMood(obj.mood || 'happy', 3200); document.getElementById('voice-msg').textContent = display;
+        if (isAndroid) AndroidBridge.speak(spoken);
+        if (obj.action && obj.action !== 'NONE') executeAction(obj.action, obj.param || '');
+      } catch (e) { setMochiMood('happy', 2400); document.getElementById('voice-msg').textContent = raw; if (isAndroid) AndroidBridge.speak(raw.slice(0, 220)); }
+    };
+    window.onGeminiError = function(err) {
+      setMochiMood('shocked', 1400);
+      if (err === 'NO_KEY') document.getElementById('gemini-key-box').style.display = 'flex';
+      document.getElementById('voice-msg').textContent = 'Pega tu Gemini API Key gratis abajo para consultas web en vivo.';
+    };
+    window.onVoiceResult = function(text) {
+      const lower = text.toLowerCase();
+      document.getElementById('voice-msg').textContent = `“${text}”`;
+      if (isAndroid && AndroidBridge.hasGeminiApiKey()) {
+        setMochiMood('thinking', 0); document.getElementById('voice-msg').textContent = '🌐 Buscando en la web…';
+        AndroidBridge.askGeminiAsync(text, `${weatherSummary} ${quakeSummary}`);
+        return;
+      }
+      if (lower.includes('guarimba')) openGuarimba(false);
+      else if (lower.includes('opentune') || lower.includes('música') || lower.includes('musica')) openOpenTune();
+      else if (lower.includes('sismo')) switchTab('sismos');
+      else if (lower.includes('clima')) switchTab('weather');
+      else if (isAndroid) AndroidBridge.openUrl('https://www.google.com/search?q=' + encodeURIComponent(text));
+    };
+
+    // Acciones & Navegación
+    function openGuarimba(l) { if (isAndroid) AndroidBridge.openGuarimbaDigital(l); }
+    function openOpenTune() { if (isAndroid) AndroidBridge.openOpenTune(); }
+    function openYT(q) { if (isAndroid) AndroidBridge.openYouTube(q); }
+    function openSettings() { if (isAndroid) AndroidBridge.openSettings(); }
+    function openAlarms() { if (isAndroid) AndroidBridge.openAlarms(); }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('panel-' + tab).classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      if (tab === 'calendar') renderCalendar();
+    }
+    let appsLoaded = false;
+    function openDrawer(mode) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('panel-drawer').classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      const nl = document.getElementById('news-list'), ag = document.getElementById('apps-grid'), dt = document.getElementById('drawer-title');
+      if (mode === 'apps') {
+        nl.style.display = 'none'; ag.style.display = 'grid'; dt.textContent = '📱 Aplicaciones';
+        if (isAndroid && !appsLoaded) {
+          try {
+            const apps = JSON.parse(AndroidBridge.getInstalledAppsJson()); ag.innerHTML = '';
+            apps.forEach(a => { const btn = document.createElement('button'); btn.className = 'glass-btn app-tile'; btn.innerHTML = `<div class="icon">📱</div><div class="lbl">${a.name}</div>`; btn.onclick = () => AndroidBridge.launchApp(a.pkg); ag.appendChild(btn); });
+            appsLoaded = true;
+          } catch (e) {}
+        }
+      } else { nl.style.display = 'flex'; ag.style.display = 'none'; dt.textContent = '📰 Noticias VE & Mundo'; }
+    }
+    document.querySelectorAll('.nav-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+    window.onAndroidBack = () => switchTab('clock');
+    document.querySelectorAll('.mode-pill').forEach(btn => btn.onclick = () => {
+      document.querySelectorAll('.mode-pill').forEach(x => x.classList.remove('active')); btn.classList.add('active');
+      const m = btn.dataset.mode;
+      if (m === 'auto') { autoMode = true; fetchCiudadOjedaWeather(); }
+      else { autoMode = false; sceneMode = m; if (m === 'catatumbo') triggerCatatumbo(true); }
+    });
+
+    // Reloj + Burn-In Protection
+    function updateClock() {
+      const n = new Date(), h = n.getHours(), m = String(n.getMinutes()).padStart(2, '0'), s = String(n.getSeconds()).padStart(2, '0');
+      const h12 = h % 12 || 12, ap = h >= 12 ? 'PM' : 'AM';
+      document.getElementById('hero-clock').textContent = `${h12}:${m}`;
+      document.getElementById('hero-sec').textContent = s; document.getElementById('hero-ampm').textContent = ap;
+      document.getElementById('sub-clock-w').textContent = `${h12}:${m} ${ap}`;
+      document.getElementById('hero-date').textContent = `${DIAS[n.getDay()]}, ${n.getDate()} de ${MESES[n.getMonth()]}`;
+      activeHolidayAnim = getActiveHolidayAnim();
+    }
+    setInterval(() => {
+      document.getElementById('burnin-stage').style.transform = `translate(${Math.round((Math.random()-0.5)*10)}px, ${Math.round((Math.random()-0.5)*10)}px)`;
+    }, 120000);
+
+    // Init
+    if (isAndroid && AndroidBridge.hasGeminiApiKey()) document.getElementById('gemini-key-box').style.display = 'none';
+    updateClock(); setInterval(updateClock, 1000);
+    updateNextHoliday(); renderCalendar();
+    fetchCiudadOjedaWeather(); setInterval(fetchCiudadOjedaWeather, 600000);
+    fetchEarthquakes(); setInterval(fetchEarthquakes, 900000);
+    if (isAndroid) { AndroidBridge.fetchNewsAsync(); setInterval(() => AndroidBridge.fetchNewsAsync(), 900000); }
+    setInterval(updateTicker, 5500);
+    requestAnimationFrame(drawFrame);
+  </script>
+</body>
+</html>

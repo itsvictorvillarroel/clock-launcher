@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.zulia.launcher'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.zulia.launcher"
+        minSdk 21          // Android 5.0+ (100% compatible con Galaxy A3 2015)
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+dependencies {
+    // Sin librerías pesadas: APK ultraligero (< 1.5 MB) para 1 GB de RAM
+}
